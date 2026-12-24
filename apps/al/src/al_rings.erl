@@ -8,7 +8,8 @@
 %%% Everything is read from final operations and the journal, as the
 %%% Producer desk is (al_producer), and from the chain's own flags:
 %%%   * restricted (EnergyMint restricted()): debt from an earlier cycle; no
-%%%     new credit or issuance. `status: blocked' and `blocked: true' mean this.
+%%%     new credit and no bridging (a household's deliveries still create AVER,
+%%%     C8). In this view `status: blocked' and `blocked: true' mean restricted.
 %%%   * supply_stop (EnergyMint blocked()): the producer's relay should stop
 %%%     the supply. Never true for a household (owner's decision C8).
 %%%

@@ -102,7 +102,7 @@ consumer_rows(Rows) ->
          Debt = al_recon:debt(A),
          Chain = maps:get(Id, Flags, #{}),
          Blocked = maps:get(<<"blocked">>, Chain, null),
-         %% C8: restricted (no new credit or issuance) applies to everyone; blocked (supply stopped) never to a household
+         %% C8: restricted (no new credit, no bridging) applies to everyone; blocked (supply stopped, deliveries refused) never to a household
          Restricted = maps:get(<<"restricted">>, Chain, Blocked),
          Due = case maps:get(<<"consumer">>, Chain, null) of
                    #{<<"debt_cycle">> := DC} when Debt > 0 -> iso((binary_to_integer(DC) + 1) * Cycle * 3600);
@@ -120,8 +120,8 @@ consumer_rows(Rows) ->
            debt => integer_to_binary(Debt), due => Due,
            metered_this_cycle => integer_to_binary(binary_to_integer(Met)),
            this_cycle => integer_to_binary(Debt - Overdue), overdue => integer_to_binary(Overdue), overdue_cycle => DebtCycle,
-           %% settled | open | restricted (debt from an earlier cycle: no new credit or AVER from its use; a household's
-           %% electricity keeps flowing, C8) | blocked (its supply may be stopped: never a household)
+           %% settled | open | restricted (debt from an earlier cycle: no new credit, no bridging; a household's
+           %% electricity keeps flowing and still creates AVER for its producer, C8) | blocked (its supply may be stopped: never a household)
            status => if Debt =:= 0 -> <<"settled">>;
                         Blocked =:= true, not Household -> <<"blocked">>;
                         Restricted =:= true -> <<"restricted">>;

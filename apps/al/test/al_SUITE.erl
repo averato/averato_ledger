@@ -677,6 +677,18 @@ interest_free_credit_lines(Config) ->
     {200, _} = post("/v1/meter-readings", Reading(<<"production">>, P, PA, MP, 2000000), meters()),
     {200, #{<<"operation_id">> := RdOp}} = post("/v1/meter-readings", Reading(<<"consumption">>, Pl, PlA, MPl, 1000000), meters()),
     final(RdOp),
+    %% C8: the household now owes 1 kWh from an earlier cycle. It is restricted (in this view `status: blocked' and
+    %% `blocked: true' mean restricted, al_rings), never cut off: no supply stop, and its new readings are still
+    %% accepted (a company's would be refused, UNSETTLED_DEBT). A zero reading adds no debt.
+    {200, #{<<"household">> := true, <<"status">> := <<"blocked">>, <<"blocked">> := true, <<"supply_stop">> := false,
+            <<"overdue">> := <<"1000000">>}} =
+        req(get, "/v1/energy/bill?participant_id=" ++ binary_to_list(Pl), undefined, admin()),
+    HrC8 = Hr + 2,
+    ReadingC8 = fun(Kind, Id, Acct, Meter, Amount) -> #{kind => Kind, participant_id => Id, hour => HrC8, amount => Amount,
+                                                        signature => meter_sign(Config, Meter, reading_text(Kind, Acct, HrC8, Amount))} end,
+    {200, _} = post("/v1/meter-readings", ReadingC8(<<"production">>, P, PA, MP, 1000000), meters()),
+    {200, #{<<"operation_id">> := RdC8}} = post("/v1/meter-readings", ReadingC8(<<"consumption">>, Pl, PlA, MPl, 0), meters()),
+    ok = final(RdC8),
     ?assertMatch({404, #{<<"code">> := <<"no_essential_credit">>}},
                  req(get, "/v1/credit/essential?participant_id=" ++ binary_to_list(Pl), undefined, admin())),
     {200, _} = post("/v1/credit/lines", #{participant_id => Pl, kind => <<"essential">>, limit => 2000000}, admin()),
