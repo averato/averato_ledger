@@ -1,0 +1,50 @@
+# The Averato Ledger with its database and its gateway, for a local or test installation.
+#   docker build -t averato-ledger .                       (this repository)
+#   docker build -t averato-gateway <averato_gateway>      (github.com/averato/averato_gateway)
+#   cp deploy/example.env .env   # then fill it in; never commit it
+#   docker compose -f deploy/compose.example.yml --env-file .env up -d
+# The gateway needs a deployment of the contracts (github.com/averato/averato_contracts) on an æternity hyperchain or
+# a development node: its gateway's src/deploy.mjs writes deployment.json and system-keys.json into AVER_GATEWAY_HOME.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: averato
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    restart: unless-stopped
+
+  ledger:
+    image: averato-ledger
+    depends_on: [postgres]
+    environment:
+      DB_HOST: postgres
+      DB_NAME: averato_ledger
+      DB_USER: averato
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (a long random secret shared with your sign-in service)}
+      AVER_GATEWAY_URL: http://gateway:8140
+      AVER_GATEWAY_TOKEN: ${AVER_GATEWAY_TOKEN:?set AVER_GATEWAY_TOKEN (a long random secret)}
+      LEDGER_PAYMENTS_URL: ${LEDGER_PAYMENTS_URL:-}            # empty: purchases are marked paid by hand
+      LEDGER_KEYD_SOCKET: ${LEDGER_KEYD_SOCKET:-}              # optional: averato_pq's key process, for attestations
+      LEDGER_ATTEST_MIRRORS: ${LEDGER_ATTEST_MIRRORS:-}
+    ports: ["127.0.0.1:8783:8783"]
+    restart: unless-stopped
+
+  gateway:
+    image: averato-gateway
+    environment:
+      GATEWAY_LISTEN: 0.0.0.0:8140
+      GATEWAY_TOKEN: ${AVER_GATEWAY_TOKEN}
+      AVER_NODE_URL: ${AVER_NODE_URL:?set AVER_NODE_URL (an æternity node, e.g. http://host:3013)}
+      AVER_COMPILER_URL: ${AVER_COMPILER_URL:?set AVER_COMPILER_URL (a Sophia compiler, e.g. http://host:3080)}
+      GATEWAY_DEPLOYMENT: /keys/deployment.json
+      GATEWAY_SYSTEM_KEYS: /keys/system-keys.json
+      GATEWAY_KEYSTORE: /keys/keystore.json
+      GATEWAY_FINAL_DEPTH: ${GATEWAY_FINAL_DEPTH:-30}
+    user: ${AVER_GATEWAY_USER:-1000:1000}                       # the owner of AVER_GATEWAY_HOME (mode 0700)
+    volumes: ["${AVER_GATEWAY_HOME:?set AVER_GATEWAY_HOME (a 0700 folder with the deployment and keys)}:/keys"]
+    restart: unless-stopped
+
+volumes:
+  pgdata:

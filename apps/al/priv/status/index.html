@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Averato Status</title>
+<meta name="description" content="Is paying in AVER working now, and how it went over the last 90 days.">
+<link rel="stylesheet" href="status.css">
+</head>
+<body>
+<main>
+  <h1>Averato Status</h1>
+  <div class="sub">Is paying in AVER working now, and how it went over the last 90 days. Checked every minute.</div>
+  <div id="banner" class="banner unknown">Loading…</div>
+  <div id="updated" class="sub"></div>
+
+  <h2>Services</h2>
+  <div id="components" class="card"><div class="none">Loading…</div></div>
+
+  <h2>Incidents</h2>
+  <div id="incidents" class="card"><div class="none">Loading…</div></div>
+
+  <h2>If paying does not work</h2>
+  <div class="card help">
+    <ul>
+      <li><b>Your AVER is safe.</b> It is held on Averato Chain, not in the app; an outage cannot take it.</li>
+      <li><b>Do not pay twice.</b> A payment you signed is either confirmed or refused; check your history before
+        trying again. The Ledger shows a payment only once it is final.</li>
+      <li><b>Offline purse.</b> If you set one aside in the Messenger, you can still pay from it face to face while the
+        Ledger is away; the receiver collects it when service returns.</li>
+      <li><b>Shops:</b> a payment request waits until it expires; ask the customer again after the outage. Payment
+        notices to your server are retried for 24 hours, in order.</li>
+    </ul>
+  </div>
+
+  <footer>Averato City · Averato Ledger. The page shows no account or amount.</footer>
+</main>
+<script src="status.js"></script>
+</body>
+</html>

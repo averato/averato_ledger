@@ -1,0 +1,19 @@
+{application, al, [
+    {description, "Averato Ledger: AVER, the energy-backed internal currency (1 AVER = 1 kWh)"},
+    {vsn, "0.1.0"},
+    {registered, [al_sup, al_outbox, al_follower, al_payments_follower, al_recon_scheduler]},
+    {mod, {al_app, []}},
+    {applications, [kernel, stdlib, crypto, inets, ssl, epgsql, poolboy, jsx, jose, nova, averato_pq]},
+    {env, [
+        {jwt_secret, <<"dev-only-insecure-secret">>},
+        %% aver-gateway: Averato Chain (gateway/), internal only.
+        {gateway_url, "http://127.0.0.1:8140"},
+        {gateway_token, <<"dev-only-gateway-token">>},
+        %% How often open operations are checked for finality (ms).
+        {follow_ms, 2000},
+        %% Averato Payments (AVERi purchases): unset = off, purchases marked paid by hand.
+        %% {payments_url, "http://payments:8781"},
+        {db, []}
+    ]},
+    {licenses, ["Proprietary"]}
+]}.

@@ -1,0 +1,236 @@
+-module(al_router).
+-behaviour(nova_router).
+
+-export([routes/1]).
+
+routes(_Env) ->
+    A = fun(F) -> fun al_api:F/1 end,
+    [
+        #{prefix => "", security => false, routes => [
+            {"/health", A(health), #{methods => [get]}}
+        ]},
+        %% Citizens sign in with their own wallet (al_citizen): no token yet.
+        %% The attestation issuer's public keys: for verifiers that choose to accept it.
+        #{prefix => "/v1/attestation-issuer", security => false, routes => [
+            {"", A(attestation_issuer), #{methods => [get]}}
+        ]},
+        %% The hosted payment page's view of a request (merchant checkout, P-9): public by its unguessable id.
+        %% The public status page (al_status): no account, no amount.
+        #{prefix => "", security => false, routes => [
+            {"/status", A(status_page), #{methods => [get]}},
+            {"/status.json", A(status), #{methods => [get]}},
+            {"/status.js", A(status_js), #{methods => [get]}},
+            {"/status.css", A(status_css), #{methods => [get]}},
+            {"/v1/status", A(status), #{methods => [get]}}
+        ]},
+        %% The new phone, before it has an account: the state of the recovery onto its wallet.
+        #{prefix => "/v1/recovery-status", security => false, routes => [
+            {"/:wallet", A(recovery_status), #{methods => [get]}}
+        ]},
+        #{prefix => "/v1/checkout", security => false, routes => [
+            {"/:id", A(checkout), #{methods => [get]}}
+        ]},
+        %% The energy desk asks to be signed in, and collects its session (al_desk): no account; the secret proves it.
+        #{prefix => "/v1/desk", security => false, routes => [
+            {"/logins", A(desk_start), #{methods => [post]}},
+            {"/logins/:id/session", A(desk_collect), #{methods => [post]}}
+        ]},
+        #{prefix => "/v1/citizen", security => false, routes => [
+            {"/challenge", A(citizen_challenge), #{methods => [post]}},
+            {"/session", A(citizen_session), #{methods => [post]}}
+        ]},
+        #{prefix => "/v1", security => fun al_auth:platform/1, routes => [
+            {"/participants", A(create_participant), #{methods => [post]}},
+            {"/me/participants", A(my_participants), #{methods => [get]}},
+            {"/participants/:id", A(participant), #{methods => [get]}},
+            {"/participants/:id/name", A(set_name), #{methods => [post]}},
+            %% Company members (al_members): the people who act for a company from the Averato Messenger.
+            {"/participants/:id/members", A(members), #{methods => [get]}},
+            {"/participants/:id/members", A(member_add), #{methods => [post]}},
+            {"/participants/:id/members/:person/remove", A(member_remove), #{methods => [post]}},
+            {"/accounts/:id/balance", A(balance), #{methods => [get]}},
+            {"/accounts/:id/entries", A(entries), #{methods => [get]}},
+            {"/accounts/:id/activity", A(activity), #{methods => [get]}},
+            %% Monthly statements (al_statement): ?format=json (default), csv or pdf.
+            {"/accounts/:id/statements", A(statements), #{methods => [get]}},
+            {"/accounts/:id/statements/:month", A(statement), #{methods => [get]}},
+            {"/energy/producers", A(set_producer), #{methods => [post]}},
+            {"/energy/consumers", A(set_consumer), #{methods => [post]}},
+            {"/energy/traders", A(set_trader), #{methods => [post]}},
+            {"/traders/:id", A(trader), #{methods => [get]}},
+            {"/traders/:id/customers", A(trader_customers), #{methods => [get]}},
+            {"/traders/:id/energy", A(trader_energy), #{methods => [get]}},
+            {"/traders/:id/meters", A(trader_meters), #{methods => [get]}},
+            {"/traders/:id/exports/:name", A(trader_export), #{methods => [get]}},
+            %% A member approves a desk sign-in from its Messenger (al_desk).
+            {"/me/verify-signature", A(verify_own_signature), #{methods => [post]}},
+            {"/desk/logins/:id", A(desk_show), #{methods => [get]}},
+            {"/desk/logins/:id/decide", A(desk_decide), #{methods => [post]}},
+            {"/meter-readings", A(reading), #{methods => [post]}},
+            {"/transfers", A(transfer), #{methods => [post]}},
+            %% The marketplace's escrow (al_market): each step signed by the party's wallet.
+            {"/market/:step", A(market_step), #{methods => [post]}},
+            %% A person's own agent, whose key the agent holds (al_agent_account).
+            {"/agents/challenge", A(agent_challenge), #{methods => [post]}},
+            {"/agents", A(agent_open), #{methods => [post]}},
+            {"/market/deals/:ref", A(market_deal), #{methods => [get]}},
+            {"/settlements", A(settle), #{methods => [post]}},
+            %% A person's own view of the Payment Rings (al_rings): citizen scope.
+            {"/energy/bill", A(energy_bill), #{methods => [get]}},
+            {"/energy/consumption", A(energy_consumption), #{methods => [get]}},
+            {"/credit/essential", A(essential_credit), #{methods => [get]}},
+            {"/credit/line", A(credit_line_view), #{methods => [get]}},
+            {"/investment/headroom", A(investment_headroom), #{methods => [get]}},
+            {"/credit/lines", A(credit_line), #{methods => [post]}},
+            %% The Agent Ring (al_agents)
+            {"/rings/balances", A(rings_balances), #{methods => [get]}},
+            {"/chain/contracts", A(chain_contracts), #{methods => [get]}},
+            {"/agents/mine", A(agents_mine), #{methods => [get]}},
+            {"/agents/ceiling", A(agents_ceiling), #{methods => [post]}},
+            {"/agents/topup", A(agents_topup), #{methods => [post]}},
+            {"/agents/bring-back", A(agents_bring_back), #{methods => [post]}},
+            {"/agents/pay", A(agents_pay), #{methods => [post]}},
+            {"/rings/bring-out", A(rings_bring_out), #{methods => [post]}},
+            {"/bulk-payments", A(bulk_create), #{methods => [post]}},
+            {"/bulk-payments", A(bulk_list), #{methods => [get]}},
+            {"/bulk-payments/:id", A(bulk_view), #{methods => [get]}},
+            {"/bulk-payments/:id/fund", A(bulk_fund), #{methods => [post]}},
+            {"/bulk-payments/:id/cancel", A(bulk_cancel), #{methods => [post]}},
+            %% Customer support (al_support): the person's cases, and support's queue.
+            {"/support/cases", A(support_open), #{methods => [post]}},
+            {"/support/cases", A(support_mine), #{methods => [get]}},
+            {"/support/cases/:id", A(support_case), #{methods => [get]}},
+            {"/support/cases/:id/messages", A(support_write), #{methods => [post]}},
+            {"/support/cases/:id/close", A(support_close), #{methods => [post]}},
+            {"/support/queue", A(support_queue), #{methods => [get]}},
+            {"/admin/support-keys", A(support_key_create), #{methods => [post]}},
+            {"/admin/support-people", A(support_person_add), #{methods => [post]}},
+            %% A person opens its own company (al_company); a platform admin verifies it.
+            {"/companies", A(company_open), #{methods => [post]}},
+            {"/admin/companies/:id/verify", A(company_verify), #{methods => [post]}},
+            {"/admin/support-people/:id/remove", A(support_person_remove), #{methods => [post]}},
+            {"/admin/support-keys", A(support_keys), #{methods => [get]}},
+            {"/admin/support-keys/:id/revoke", A(support_key_revoke), #{methods => [post]}},
+            {"/support/queue/:id", A(support_queue_case), #{methods => [get]}},
+            {"/support/queue/:id/reply", A(support_reply), #{methods => [post]}},
+            {"/support/queue/:id/state", A(support_state), #{methods => [post]}},
+            %% Account security (al_recovery): recovery through trusted contacts, own key change, a company's signers.
+            {"/recovery", A(recovery_view), #{methods => [get]}},
+            {"/recovery/contacts", A(recovery_contacts), #{methods => [post]}},
+            {"/recovery/cancel", A(recovery_cancel), #{methods => [post]}},
+            {"/recovery/requests", A(recovery_ask), #{methods => [post]}},
+            {"/recovery/requests/:id/confirm", A(recovery_confirm), #{methods => [post]}},
+            {"/account/key", A(key_change), #{methods => [post]}},
+            {"/firm/signers", A(firm_signers), #{methods => [post]}},
+            {"/admin/accounts/:id/move", A(account_move), #{methods => [post]}},
+            %% A payer's report of a payment gone wrong (al_payment_report); the receiver may return or decline.
+            {"/payment-reports", A(report_create), #{methods => [post]}},
+            {"/payment-reports", A(report_list), #{methods => [get]}},
+            {"/payment-reports/:id/return", A(report_return), #{methods => [post]}},
+            {"/payment-reports/:id/decline", A(report_decline), #{methods => [post]}},
+            %% Recurring payroll (al_payroll): saved once, a run each month, approved by the firm.
+            {"/payrolls", A(payroll_create), #{methods => [post]}},
+            {"/payrolls", A(payroll_list), #{methods => [get]}},
+            {"/payrolls/:id", A(payroll_update), #{methods => [post]}},
+            {"/payroll-runs", A(payroll_runs), #{methods => [get]}},
+            {"/payroll-runs/:id/approve", A(payroll_approve), #{methods => [post]}},
+            {"/payroll-runs/:id/skip", A(payroll_skip), #{methods => [post]}},
+            {"/energy/autosettle", A(autosettle_view), #{methods => [get]}},
+            {"/energy/autosettle", A(autosettle_set), #{methods => [post]}},
+            {"/energy/autosettle/line", A(autosettle_line), #{methods => [post]}},
+            {"/offline/purse", A(offline_purse), #{methods => [get]}},
+            {"/offline/purse/open", A(offline_open), #{methods => [post]}},
+            {"/offline/purse/fund", A(offline_fund), #{methods => [post]}},
+            {"/offline/purse/release-request", A(offline_release_request), #{methods => [post]}},
+            {"/offline/purse/release", A(offline_release), #{methods => [post]}},
+            {"/offline/purse/redeemed", A(offline_redeemed), #{methods => [post]}},
+            {"/offline/redeem", A(offline_redeem), #{methods => [post]}},
+            {"/ring", A(ring_create), #{methods => [post]}},
+            {"/ring", A(ring_view), #{methods => [get]}},
+            {"/ring/name", A(ring_rename), #{methods => [post]}},
+            {"/ring/members", A(ring_admit), #{methods => [post]}},
+            {"/ring/members", A(ring_members), #{methods => [get]}},
+            {"/ring/members/state", A(ring_member_state), #{methods => [post]}},
+            {"/votes", A(votes_propose), #{methods => [post]}},
+            {"/votes", A(votes_list), #{methods => [get]}},
+            {"/votes/:id", A(votes_get), #{methods => [get]}},
+            {"/votes/:id/ballot", A(votes_prepare), #{methods => [post]}},
+            {"/votes/:id/ballot/sign", A(votes_cast), #{methods => [post]}},
+            {"/agents/sessions", A(sessions_open), #{methods => [post]}},
+            {"/agents/sessions", A(sessions_list), #{methods => [get]}},
+            {"/agents/sessions/pay", A(sessions_pay), #{methods => [post]}},
+            {"/agents/sessions/voucher", A(sessions_voucher), #{methods => [post]}},
+            {"/agents/sessions/reclaim", A(sessions_reclaim), #{methods => [post]}},
+            {"/agents/sessions/cancel", A(sessions_cancel), #{methods => [post]}},
+            {"/sessions/close", A(sessions_close), #{methods => [post]}},
+            {"/rings/holders", A(rings_holders), #{methods => [post]}},
+            {"/credit/draw", A(credit_draw), #{methods => [post]}},
+            {"/credit/repay", A(credit_repay), #{methods => [post]}},
+            {"/limits", A(limits), #{methods => [post]}},
+            {"/policy", A(policy), #{methods => [get]}},
+            {"/policy/rules", A(propose_rule), #{methods => [post]}},
+            {"/credits", A(credit), #{methods => [post]}},
+            {"/charges", A(charge), #{methods => [post]}},
+            {"/kwh-price", A(kwh_price), #{methods => [get]}},
+            {"/admin/kwh-price", A(set_kwh_price), #{methods => [post]}},
+            {"/averi/projects", A(averi_project), #{methods => [post]}},
+            {"/averi/investors", A(averi_investor), #{methods => [post]}},
+            {"/averi/purchases", A(averi_purchase), #{methods => [post]}},
+            {"/averi/purchases/:id", A(averi_purchase_get), #{methods => [get]}},
+            {"/averi/purchases/:id/paid", A(averi_paid), #{methods => [post]}},
+            {"/averi/purchases/:id/cancel", A(averi_cancel), #{methods => [post]}},
+            {"/averi/retirements", A(averi_retire), #{methods => [post]}},
+            {"/averi/holdings/:id", A(averi_holdings), #{methods => [get]}},
+            {"/wallet-links/challenge", A(wallet_link_challenge), #{methods => [post]}},
+            {"/wallet-links", A(wallet_link), #{methods => [post]}},
+            {"/payment-requests", A(payment_request_create), #{methods => [post]}},
+            {"/payment-requests", A(payment_requests), #{methods => [get]}},
+            %% Merchant keys (al_merchant_key): a company's website or point of sale asking for payments.
+            {"/merchant-keys", A(merchant_key_create), #{methods => [post]}},
+            {"/merchant-keys", A(merchant_keys), #{methods => [get]}},
+            {"/merchant-keys/:id/revoke", A(merchant_key_revoke), #{methods => [post]}},
+            %% Operator attestations (al_attest): a citizen asks for one, sees and revokes its own.
+            {"/attestations", A(attestation_create), #{methods => [post]}},
+            {"/attestations", A(attestations_mine), #{methods => [get]}},
+            {"/attestations/:sha/revoke", A(attestation_revoke), #{methods => [post]}},
+            {"/payment-request-codes/:code", A(payment_request_by_code), #{methods => [get]}},
+            {"/payment-requests/:id", A(payment_request), #{methods => [get]}},
+            {"/payment-requests/:id/cancel", A(payment_request_cancel), #{methods => [post]}},
+            {"/payment-requests/:id/refund", A(payment_request_refund), #{methods => [post]}},
+            {"/exchange/price", A(exchange_price), #{methods => [get]}},
+            {"/exchange/producers", A(exchange_producers), #{methods => [get]}},
+            {"/exchange/sales-account", A(sales_account), #{methods => [post]}},
+            {"/exchange/buy", A(buy), #{methods => [post]}},
+            {"/exchange/sell", A(sell), #{methods => [post]}},
+            {"/exchange/orders", A(exchange_orders), #{methods => [get]}},
+            {"/exchange/orders/:id", A(exchange_order), #{methods => [get]}},
+            {"/exchange/orders/:id/deliver", A(exchange_deliver), #{methods => [post]}},
+            {"/exchange/orders/:id/:action", A(exchange_action), #{methods => [post]}},
+            {"/operations/:id", A(operation), #{methods => [get]}},
+            {"/operations/:id/signature", A(sign), #{methods => [post]}},
+            {"/operations/:id/cancel", A(cancel), #{methods => [post]}},
+            {"/events", A(events), #{methods => [get]}},
+            {"/webhook-subscriptions", A(subscribe), #{methods => [post]}},
+            {"/admin/incidents", A(incident_open), #{methods => [post]}},
+            {"/admin/corrections", A(correction), #{methods => [post]}},
+            %% Fraud monitoring (al_risk) and reported payments (al_payment_report): the platform's reviewers.
+            {"/admin/risk-flags", A(risk_flags), #{methods => [get]}},
+            {"/admin/risk-flags/:id", A(risk_review), #{methods => [post]}},
+            {"/admin/payment-reports", A(admin_reports), #{methods => [get]}},
+            {"/admin/payment-reports/:id/close", A(admin_report_close), #{methods => [post]}},
+            {"/admin/incidents/:id/updates", A(incident_update), #{methods => [post]}},
+            {"/webhook-subscriptions", A(subscriptions), #{methods => [get]}},
+            {"/webhook-subscriptions/:id", A(unsubscribe), #{methods => [delete]}},
+            {"/webhook-subscriptions/:id/rotate-secret", A(rotate), #{methods => [post]}},
+            {"/producers/:id/energy", A(producer_energy), #{methods => [get]}},
+            {"/producers/:id/meters", A(producer_meters), #{methods => [get]}},
+            {"/producers/:id/consumers", A(producer_consumers), #{methods => [get]}},
+            {"/producers/:id/exports/:name", A(producer_export), #{methods => [get]}},
+            {"/admin/chain", A(admin_chain), #{methods => [get]}},
+            {"/monitoring/status", A(monitoring), #{methods => [get]}},
+            {"/admin/reconciliation/run", A(reconcile), #{methods => [post]}},
+            {"/admin/reconciliations", A(reconciliations), #{methods => [get]}},
+            {"/admin/participants", A(admin_participants), #{methods => [get]}},
+            {"/admin/audit/verify", A(admin_audit), #{methods => [get]}}
+        ]}
+    ].

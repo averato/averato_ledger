@@ -1,0 +1,27 @@
+%% Container configuration (deploy/docker-compose.yml, profile `ledger').
+%% ${VAR}s come from the container environment. JWT_SECRET is Core's (shared
+%% by every platform service). LEDGER_PAYMENTS_URL empty: AVERi purchases are
+%% marked paid by hand instead of following Averato Payments.
+[
+    {al, [
+        {jwt_secret, <<"${JWT_SECRET}">>},
+        {gateway_url, "${AVER_GATEWAY_URL}"},
+        {gateway_token, <<"${AVER_GATEWAY_TOKEN}">>},
+        {payments_url, "${LEDGER_PAYMENTS_URL}"},
+        {follow_ms, 2000},
+        {keyd_socket, "${LEDGER_KEYD_SOCKET}"},
+        {attest_issuer_key, "ledger-issuer"},
+        %% Comma-separated in the environment; al_attest reads it as a list.
+        {attest_mirrors_csv, "${LEDGER_ATTEST_MIRRORS}"},
+        {db, [{host, "${DB_HOST}"}, {port, 5432}, {database, "${DB_NAME}"},
+              {username, "${DB_USER}"}, {password, "${DB_PASSWORD}"},
+              {pool_size, 5}, {pool_overflow, 2}, {connect_timeout, 5000}]}
+    ]},
+    {nova, [
+        {environment, prod},
+        {cowboy_configuration, #{port => 8783}},
+        {bootstrap_application, al},
+        {plugins, [{pre_request, nova_request_plugin, #{decode_json_body => true}}]}
+    ]},
+    {kernel, [{logger_level, info}]}
+].
