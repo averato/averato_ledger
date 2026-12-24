@@ -1,29 +1,56 @@
-# Averato Ledger (`averato_ledger`): AVER on Averato Chain
+# Averato Ledger (`averato_ledger`): the accounts of the Averato payment system
 
-AVER is the internal currency of the Averato ecosystem: **1 AVER = 1 kWh** of
-electricity delivered to and used inside the ecosystem (spec v0.6). Only
-licensed producers' metered energy creates it, settling destroys it, and it
-is never sold or exchanged for money.
+AVER is the internal currency of the Averato ecosystem: **1 AVER = 1 kWh** of electricity delivered to and used
+inside the ecosystem. Only licensed producers' metered energy creates it, and settling destroys it.
+**AVER is not traded:** the only exchange with euros is that licensed producers sell AVER for euros and buy it back
+at the same price (spec §7a). Nobody else buys, sells or exchanges it. That exchange is built and tested, but is not in
+use in production yet: its euro side, Averato Payments, is not live.
 - **Design:** [docs/AVERATO_LEDGER.md](docs/AVERATO_LEDGER.md) (the architecture decision).
 - **Specification:** [docs/AVERATO_LEDGER_SPEC.md](docs/AVERATO_LEDGER_SPEC.md).
 
-This folder holds phase L1, the chain and its contracts, and the first slice of L2:
-- **the Ledger service** (`apps/al`, Erlang, like the platform's other services);
-- **aver-gateway** (`gateway/`, Node), its only way to the chain.
+**This repository is the Ledger service** (`apps/al`, Erlang/OTP, PostgreSQL): the accounts, the double-entry
+journal, the API, reconciliation with the chain and monitoring. The other parts of the payment system are separate
+repositories:
 
-| Path | What |
+| Repository | What it holds |
 |---|---|
-| `contracts/AverToken.aes` | AVER (v0.6): allowlist, transfers, pause, roles, limits of agents/machines/services set by their owner. Created and destroyed only by `EnergyMint` |
-| `contracts/EnergyMint.aes` | AVER from energy: producers and consumers with signing meters, hourly matching, consumers' debt, settlement, blocking until settled (spec §5.3) |
-| `contracts/AveriToken.aes` | AVERi, the investment token (spec §7b): earmarked per project, issued against euros paid to the project's company, destroyed when the shares are entered in the book of partners; no transfers, no link to AVER |
-| `contracts/deployed/AverToken.l1.aes` | The token as deployed on Averato Chain in L1 (pool minting), used by `bootstrap.mjs` and the demo until the v0.6 redeploy |
-| `contracts/CompanyAuth.aes` | A company's account controlled by its own Ethereum wallet (MetaMask's personal_sign; the signature is reordered for FATE) |
-| `contracts/MultisigAuth.aes` | Averato's admin account: 2 of 3 keys |
-| `chain-tests/` | 23 tests of the contracts on a local development node (`npm test`): 5 for energy, 5 for AVERi |
-| `chain/make_configs.py` | The node configurations of Averato Chain and Averato Clock, from the genesis |
-| `chain/run_nodes.sh` | (Re)creates the six node containers, one at a time; also upgrades them to a new image |
-| `chain/health.py` | Are all nodes on one chain and really connected? (exit 1 if not) |
-| `chain/bootstrap.mjs` | Deploys AVER on Averato Chain: system accounts, admin multisig, AverToken, pools |
+| [averato_gateway](https://github.com/averato/averato_gateway) | the gateway, the Ledger's only way to the chain: it signs and submits transactions and follows them to finality |
+| [averato_contracts](https://github.com/averato/averato_contracts) | the Sophia contracts (AverToken, EnergyMint, PersonAuth, FirmAuth, AgentToken, AveriToken, the escrows, OfflinePurse, BulkPay, VoteAnchor, MultisigAuth) and their tests |
+| [averato_chain](https://github.com/averato/averato_chain) | Averato Chain: the æternity node it runs on and the tools that configure and run the nodes |
+| [averato_pq](https://github.com/averato/averato_pq) | the post-quantum hybrid signatures the Ledger verifies |
+| [averato_install](https://github.com/averato/averato_install) | one script that installs the whole system for a test or development installation |
+
+Some sections below were written when these parts were still in one repository; paths such as `gateway/`,
+`contracts/` and `chain/` refer to those repositories.
+
+| Path (this repository) | What |
+|---|---|
+| `apps/al/` | the Ledger service: API, accounts, journal, operations, reconciliation, events, monitoring |
+| `db/migrations/` | the database schema, applied in order on start |
+| `config/` | configuration for development, tests and the container |
+| `docs/` | the architecture decision, the specification, the architecture and the transactions interface |
+| `Dockerfile`, `deploy/` | the Ledger's image, its entrypoint and an example compose file with PostgreSQL and the gateway |
+| `examples/`, `tools/` | example requests and tools |
+
+## Status (24 Dec 2026)
+
+| Part | Status |
+|---|---|
+| The Ledger service, the double-entry journal, idempotency | built and tested (47 end-to-end cases) |
+| Chain integration through the gateway; finality by depth or by the validators' epoch vote | built and tested |
+| Signed meter readings; energy issuance and settlement (EnergyMint) | built and tested; running on the test network |
+| Households are never blocked (C8); businesses can be | specified and tested |
+| Limits of companies, agents and machines | built and tested |
+| Reconciliation with the chain and recovery (expired signatures, dropped transactions) | built and tested |
+| Buying AVER from licensed producers and selling it back (§7a) | built and tested; not in use in production (its euro side is not live) |
+| AVERi (investment) | the Ledger's part built and tested; the investment process as a whole is not in production |
+| Network fees | paid by Averato's fee sponsor, which tops up the accounts' network coin; wrapping each transaction in `paying_for` (§6.5) is not built yet |
+| Re-submission after a fork | not built: a transaction dropped on an abandoned fork fails safely and is announced; nothing is booked before finality |
+| Cross-check of meter readings with grid-operator data | not built |
+| Validators | designed for three machines; today all six chain nodes run on one machine (the third machine is not available yet) |
+| External security audit | not done (see SECURITY.md) |
+
+These statuses come from this repository's own tests and documents, not from an outside audit.
 
 ## The Ledger service (L2, first slice)
 
@@ -97,7 +124,7 @@ meter gateway (service.meters)      |  PostgreSQL: participants, operations,    
 **`aver-gateway`** (`gateway/`):
 - **What it is:** an internal HTTP API for the Ledger, protected by a bearer token. It holds the system keys and the service accounts' keys (`GATEWAY_KEYSTORE`, mode 600).
 - **What it does:**
-  - creates company accounts, attaching CompanyAuth and forgetting the base key;
+  - creates accounts: PersonAuth for people, FirmAuth for companies (CompanyAuth is retired: it let anyone replace an account's key);
   - checks meters' signatures before sending readings;
   - prepares operations for wallets and submits them once signed;
   - reads every outcome from the node, including generalized accounts' calls;
@@ -110,18 +137,10 @@ meter gateway (service.meters)      |  PostgreSQL: participants, operations,    
   The outcome says which (`final_by`: `epoch` or `depth`). A development node has no election contract, so only depth counts there.
 
 **Tests:**
-- `cd gateway && npm test`: 8 tests of the gateway over HTTP;
-- `rebar3 ct`: 21 end-to-end cases, with a stand-in Averato Payments (requests and its event feed). The suite recreates `averato_ledger_test`, deploys fresh contracts on aver-devnet, starts a real gateway, and drives the API: wallets, meters, payments, settlement, an agent within its limits, reconciliation, events, the policy (a food producer funds GeoGame's pool, players earn from it, an agent pays a charge), and AVERi (the price, a project, a verified investor, purchases at a locked price, payment confirmed, VClaw retiring for shares, AVERi's books apart from AVER's).
+- the gateway's tests (17) are in averato_gateway, the contracts' (54) in averato_contracts;
+- `rebar3 ct`: 47 end-to-end cases, with a stand-in Averato Payments (requests and its event feed). The suite recreates `averato_ledger_test`, deploys fresh contracts on aver-devnet, starts a real gateway, and drives the API: wallets, meters, payments, settlement, an agent within its limits, reconciliation, events, the policy (a food producer funds GeoGame's pool, players earn from it, an agent pays a charge), and AVERi (the price, a project, a verified investor, purchases at a locked price, payment confirmed, VClaw retiring for shares, AVERi's books apart from AVER's).
 
-Both need aver-devnet (127.0.0.1:3013) and aver-compiler (:3080).
-
-**Not yet:**
-- buying AVER from producers for euros and selling it back (spec §7a, v0.7: designed, waiting for decisions D16–D18 and VClaw);
-- epoch finality and re-submission after a fork (§11.3);
-- fee sponsorship through `paying_for` (accounts are topped up instead);
-- the meter gateway's cross-check with grid-operator data;
-- the portal pages (L3);
-- a docker-compose service. Deployment waits for the v0.6 redeploy after VClaw.
+They need a development chain on 127.0.0.1:3013 and a Sophia compiler on :3080: `node devnet.mjs start` in averato_contracts' `tests/` starts both. Outside a single checkout, point the suite at the gateway, the devnet keys and averato_pq with `AL_GATEWAY_DIR`, `AL_DEVNET_KEYS` and `AL_PQ_DIR`.
 
 ## Deployment (containers)
 
@@ -131,14 +150,14 @@ Both need aver-devnet (127.0.0.1:3013) and aver-compiler (:3080).
 
 `deploy/compose.example.yml` starts both with PostgreSQL.
 
-**Starting them,** once the v0.6 contracts are deployed on Averato Chain (after VClaw):
+**Starting them** (Averato's own installation has run on Averato Chain since 20 Dec 2026; for a test installation, averato_install does all of this):
 
 1. **Deploy the contracts** with `gateway/src/deploy.mjs`, into a folder of the host (mode 700). That writes `deployment.json` and `system-keys.json`; the gateway adds `keystore.json`. On Averato Chain use `AVER_ADMIN_MODE=multisig`, the genesis faucet as `AVER_FUNDER_KEY`, and `AVER_NODE_URL=http://127.0.0.1:21013`.
 2. **In the environment** (an `.env` file beside the compose file, never committed):
    - `AVER_GATEWAY_HOME`: that folder;
    - `AVER_GATEWAY_TOKEN`: a long random secret, shared by the Ledger and the gateway;
    - optionally `LEDGER_PAYMENTS_URL` (default `http://payments:8781`; empty means purchases are marked paid by hand), `AVER_NODE_URL` (default `http://aver-v1:3013`), `GATEWAY_FINAL_DEPTH` (30).
-3. **Start:** `docker compose --profile ledger up -d ledger aver-gateway`.
+3. **Start:** `docker compose -f deploy/compose.example.yml --env-file .env up -d`.
 
 **Networks:** the gateway joins `aver-net`, the chain's Docker network (external), to reach the validators and the compiler. The portal reaches the Ledger at `LEDGER_API_BASE_URL` (default `http://ledger:8783`).
 
@@ -217,7 +236,7 @@ Differences from the spec until L2: each company's account holds a little networ
 
 - **Protocols:** æternity's JavaScript SDK (15.0.1) supports protocols up to 7 (Arcus), not the newest, 8 (Salus). Averato Chain runs 6 (Ceres), as the starter kit generates; the contract tests run on 7.
 - **`child_block_production_time`** is mandatory in æternity 7.3, but the starter kit (April 2025) omits it. Without it the first slot's producer crashes on every attempt and the chain never starts. `make_configs.py` sets 500 ms.
-- **MetaMask signatures:** FATE's `ecverify_secp256k1` takes v ‖ r ‖ s, while wallets give r ‖ s ‖ v. `CompanyAuth` reorders, so companies sign exactly as MetaMask does.
+- **MetaMask signatures:** FATE's `ecverify_secp256k1` takes v ‖ r ‖ s, while wallets give r ‖ s ‖ v. The account contracts (`PersonAuth`, `FirmAuth`) reorder it (`v_first`), so people and companies sign exactly as MetaMask does.
 - **Agents' limits** cannot live in an account's authorization contract, which does not see a call's arguments. They live in `AverToken`.
 - **Parent majority:** a validator accepts a parent block only when most of its parent nodes agree, 2 of 3 (`aec_parent_connector`). The chain therefore rides through **one Clock node down** (tested across an epoch at full rate), and **pauses with two down** until one returns (tested; nothing lost).
 - **One validator down:** the chain continues at full rate, and the validator catches up when it returns (tested).

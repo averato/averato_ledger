@@ -299,7 +299,7 @@ An agent's payment skips the wallet: the gateway signs with the agent's key, and
    - the business event (`source_ref`) was not paid before.
 4. **Payment:** the pool's key pays at once. A failed payment releases the event for a retry.
 
-### 3.4 D29: Buying AVER from a producer and selling it back (*designed*, spec §7a)
+### 3.4 D29: Buying AVER from a producer and selling it back (*built and tested, not in production*, spec §7a)
 
 1. **The order:** a buyer orders X AVER from a producer at the published price, below the market price of a kWh (D15). The reference price source is D16, open.
 2. **The euros:** Averato Payments requests them, to the producer's own account.
@@ -394,7 +394,7 @@ Accounts with operations still in flight are listed, not compared. A difference 
 | `AverToken` v0.6, `EnergyMint`, `AveriToken`, `CompanyAuth`, `MultisigAuth` | **Built and tested** on the development node (23 contract tests); deployed on Averato Chain after VClaw |
 | `al`, the gateway, the policy, AVERi with Payments and the Investment Platform | **Built and tested:** 19 Ledger end-to-end, 8 gateway, 17 Payments, 62 Investment Platform tests |
 | The Producer desk and portal pages (L3) | **Specified** ([AVERATO_PRODUCER_DESK.md](AVERATO_PRODUCER_DESK.md)) |
-| Buying from and selling back to producers | **Designed** (spec §7a) |
+| Buying from and selling back to producers | **Built and tested** (`AverEscrow`, the Ledger's exchange, `buy_from_a_producer_and_sell_back`); not in use in production: its euro side, Averato Payments, is not live (spec §7a) |
 | Signed meter readings from TechUpgrade | **Contract sent** (topic #9) |
 | AI work paid in AVER (L4); partners as validators (L5) | **Outlined** in the spec |
 

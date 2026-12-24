@@ -7,7 +7,9 @@
 ## 1. What the tokens are (owner's decision, 22 Nov 2026)
 
 - **For internal use only,** inside the Averato ecosystem, for business actions between its participants.
-- **Never sold, never exchanged for money,** never redeemable for cash.
+- **Never sold, never exchanged for money,** never redeemable for cash. *(Changed on 23 Nov 2026, spec v0.7 §7a: licensed
+  producers may sell AVER for euros and buy it back at the same price; nobody else trades it. Built and tested, not yet
+  in use in production. This decision record keeps its original wording.)*
 - **Earned or granted, never bought.** A company gets tokens by taking part (work done, services given, rewards, allocations), never by paying euros, not even bundled in a paid plan. Anything else would amount to selling them.
 - **Held and moved only by accounts registered in Averato.** No outside account, exchange or market can hold them.
 
@@ -52,7 +54,8 @@ These rules keep the tokens out of the money and crypto-asset regimes (e-money, 
 ### 3.2 Two units on the chain
 1. **The network coin** (the chain's native currency): **only for validators' stake and transaction fees.**
    - Fixed supply at genesis, held by the Averato treasury and the validators.
-   - **Businesses never hold it:** Averato Ledger pays every fee with sponsored-fee (`paying_for`) transactions.
+   - **Businesses never hold it:** Averato pays every fee. Today the fee sponsor tops up the accounts' network coin;
+     wrapping each transaction in a sponsored-fee (`paying_for`) transaction is designed (spec §6.5), not built yet.
 2. **The Averato token: a Sophia contract** (fungible, AEX-9-style) with rules a native coin cannot have:
    - **Allowlist:** only accounts registered through Averato Ledger can hold or receive tokens.
    - **Mint and burn** only by the Ledger's minter, under the issuance policy.

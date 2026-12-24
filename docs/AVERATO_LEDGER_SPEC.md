@@ -87,7 +87,7 @@ R1 and R2 were first written (v0.5) to keep AVER out of the money and crypto-ass
 | Parameter | Value |
 |---|---|
 | Consensus | `hyperchain` (`aec_consensus_hc`), contracts `MainStaking` and `HCElection` from the pinned release |
-| Parent chain | **Averato Clock** (`AE2AE`, network id `aver_clock`): a private æternity chain on the three DGX nodes, polled through all three clock nodes. **No connection to the public æternity network.** |
+| Parent chain | **Averato Clock** (`AE2AE`, network id `aver_clock`): a private æternity chain designed for the three DGX nodes (today all its nodes run on DGX 1; the third machine is not available yet), polled through all three clock nodes. **No connection to the public æternity network.** |
 | Averato Clock consensus | Bitcoin-NG proof of work with the smallest graph (`edge_bits` 15, `mean15-generic`, 1 thread), as in æternity's own development networks; key blocks only, no transactions; `expected_mine_rate` 30 s. It is only the clock and the randomness for leader election. |
 | `child_block_time` | 3000 ms |
 | `parent_epoch_length` | 10 clock blocks (about 5 min at 30 s per block) |
@@ -220,7 +220,7 @@ All contracts are in Sophia, compiled with the `aesophia` version of the pinned 
   - The minter, registrar and fee sponsor are plain accounts, whose keys are held by the Ledger in the secrets store.
 
 ### 6.5 Fees
-Every transaction is wrapped by the Ledger's **fee sponsor** in a `paying_for_tx`. No participant ever holds ANC. The sponsor's balance is watched, and refilled from the ANC treasury by the admin.
+**Target design:** every transaction is wrapped by the Ledger's **fee sponsor** in a `paying_for_tx`. **Today (not built yet):** the fee sponsor tops up each account's ANC instead, so fees are still paid by Averato and no participant pays one. No participant ever buys or holds ANC for itself. The sponsor's balance is watched, and refilled from the ANC treasury by the admin.
 
 ## 7. Pools
 
