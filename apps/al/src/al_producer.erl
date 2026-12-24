@@ -113,7 +113,10 @@ consumer_rows(Rows) ->
          {DebtCycle, Overdue} = case maps:get(<<"consumer">>, Chain, null) of
                                     #{<<"debt_cycle">> := DC0} when Debt > 0 ->
                                         DCy = binary_to_integer(DC0),
-                                        {DCy, case DCy < Start div Cycle of true -> max(0, Debt - binary_to_integer(Del)); false -> 0 end};
+                                        {DCy, case maps:get(<<"overdue">>, Chain, null) of
+                                                  O when is_binary(O) -> min(Debt, binary_to_integer(O));   % the contract's own figure
+                                                  _ -> case DCy < Start div Cycle of true -> max(0, Debt - binary_to_integer(Del)); false -> 0 end
+                                              end};
                                     _ -> {null, 0}
                                 end,
          #{participant_id => Id, name => al_participant:name_of(C), account => A, delivered_this_cycle => integer_to_binary(binary_to_integer(Del)),

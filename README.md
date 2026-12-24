@@ -48,6 +48,7 @@ Some sections below were written when these parts were still in one repository; 
 | Re-submission after a fork | not built: a transaction dropped on an abandoned fork fails safely and is announced; nothing is booked before finality |
 | Cross-check of meter readings with grid-operator data | not built |
 | Validators | designed for three machines; today all six chain nodes run on one machine (the third machine is not available yet) |
+| Conformance with the specification and the simulator | checked operation by operation in averato_formats' `CONFORMANCE_MATRIX.md` (24 Dec 2026). Its fixes to `EnergyMint` (settlements pay the oldest debt first; no new credit while restricted; a limit never below what is drawn) run on the test network; **the live chain still runs the earlier `EnergyMint`** until it is replaced |
 | External security audit | not done (see SECURITY.md) |
 
 These statuses come from this repository's own tests and documents, not from an outside audit.

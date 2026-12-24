@@ -362,6 +362,9 @@ a_market_deal_with_no_admin(Config) ->
     end,
     ?assertMatch({400, #{<<"code">> := <<"bad_ref">>}}, post("/v1/market/open", #{participant_id => P, ref => <<"x">>}, owner(MP))),
     ?assertMatch({403, _}, post("/v1/market/open", #{participant_id => P, ref => Ref, seller_account => CA, price => 1000, lock_ms => 60000}, owner(MC))),
+    %% OD-5: a relay is paid in introductions, never in money
+    ?assertMatch({400, #{<<"code">> := <<"relay_paid_in_money">>}},
+                 post("/v1/market/open", #{participant_id => P, ref => Ref, seller_account => CA, price => 1000, fee => 10, lock_ms => 60000}, owner(MP))),
     Signed("open", #{participant_id => P, ref => Ref, seller_account => CA, relay_account => null, price => 1000, fee => 0, lock_ms => 600000}, WP, MP),
     Signed("pay", #{participant_id => P, ref => Ref, amount => 1000}, WP, MP),
     {200, #{<<"state">> := <<"held">>, <<"price">> := <<"1000">>, <<"relay">> := null}} = req(get, "/v1/market/deals/" ++ binary_to_list(Ref), undefined, owner(MC)),
@@ -642,7 +645,7 @@ rings_citizen_view(_) ->
 %% Interest-free credit lines (EnergyMint set_line / draw / repay / settle_with_credit; owner's decisions C4, C8):
 %% a firm draws new AVER and repays it; a household settles partly from its essential line, signing the split.
 interest_free_credit_lines(Config) ->
-    #{c := C, wc := WC, mc := MC, p := P, meter_p := MP, player := Pl, wpl := WPl} = load(),
+    #{c := C, mc := MC, p := P, meter_p := MP, player := Pl, wpl := WPl, wp := WFirm, mp := MFirm} = load(),
     {ok, #{account := PA}} = al_participant:find(P), {ok, #{account := PlA}} = al_participant:find(Pl),
     Sign = fun(Op, Msg, Wallet, Tok) -> post("/v1/operations/" ++ binary_to_list(Op) ++ "/signature", #{signature => eth_sign(Config, Wallet, Msg)}, Tok) end,
     Bal = fun(Id) -> {200, #{<<"available">> := X}} = balance(Id, admin()), binary_to_integer(X) end,
@@ -650,20 +653,30 @@ interest_free_credit_lines(Config) ->
     ?assertMatch({403, _}, post("/v1/credit/lines", #{participant_id => C, kind => <<"firm">>, limit => 1000000}, owner(MC))),
     ?assertMatch({400, #{<<"code">> := <<"firm_line_for_companies">>}},                 % not for a person (owner, 16 Dec)
                  post("/v1/credit/lines", #{participant_id => Pl, kind => <<"firm">>, limit => 1000000}, admin())),
+    %% C8: no new credit while restricted. The consumer company C owes electricity from an earlier cycle: its line is
+    %% opened, but a draw is refused by the chain until it settles.
     {200, _} = post("/v1/credit/lines", #{participant_id => C, kind => <<"firm">>, limit => 1000000}, admin()),
-    C0 = Bal(C),
-    {202, #{<<"operation_id">> := D, <<"message">> := DM}} = post("/v1/credit/draw", #{participant_id => C, amount => 400000}, owner(MC)),
-    {200, #{<<"state">> := <<"final">>}} = Sign(D, DM, WC, owner(MC)),
-    ok = until_balance(C, C0 + 400000),
+    %% (refused when the Ledger prepares it, so nobody is asked to sign a draw the chain would refuse)
+    ?assertMatch({422, #{<<"code">> := <<"BLOCKED_UNSETTLED_DEBT">>}},
+                 post("/v1/credit/draw", #{participant_id => C, amount => 400000}, owner(MC))),
+    %% A firm without electricity debt (the producer company P) draws and repays.
+    {200, _} = post("/v1/credit/lines", #{participant_id => P, kind => <<"firm">>, limit => 1000000}, admin()),
+    C0 = Bal(P),
+    {202, #{<<"operation_id">> := D, <<"message">> := DM}} = post("/v1/credit/draw", #{participant_id => P, amount => 400000}, owner(MFirm)),
+    {200, #{<<"state">> := <<"final">>}} = Sign(D, DM, WFirm, owner(MFirm)),
+    ok = until_balance(P, C0 + 400000),
     %% the firm reads its own line (M-7): kind, limit, drawn, room; interest-free, no fee
-    LineOf = fun(Tok) -> req(get, "/v1/credit/line?participant_id=" ++ binary_to_list(C), undefined, Tok) end,
+    LineOf = fun(Tok) -> req(get, "/v1/credit/line?participant_id=" ++ binary_to_list(P), undefined, Tok) end,
     {200, #{<<"kind">> := <<"firm">>, <<"limit">> := <<"1000000">>, <<"drawn">> := <<"400000">>, <<"room">> := <<"600000">>,
-            <<"interest_free">> := true, <<"fee">> := <<"0">>, <<"only_for">> := null}} = LineOf(owner(MC)),
+            <<"interest_free">> := true, <<"fee">> := <<"0">>, <<"only_for">> := null}} = LineOf(owner(MFirm)),
     ?assertMatch({404, _}, LineOf(owner(uuid()))),
-    {202, #{<<"operation_id">> := Rp, <<"message">> := RM}} = post("/v1/credit/repay", #{participant_id => C, amount => 400000}, owner(MC)),
-    {200, #{<<"state">> := <<"final">>}} = Sign(Rp, RM, WC, owner(MC)),
-    ok = until_balance(C, C0),
-    {200, #{<<"drawn">> := <<"0">>, <<"room">> := <<"1000000">>}} = LineOf(owner(MC)),
+    %% never below what is drawn (Payment Rings §8, crisis rule)
+    ?assertMatch({422, #{<<"code">> := <<"BELOW_DRAWN">>}},
+                 post("/v1/credit/lines", #{participant_id => P, kind => <<"firm">>, limit => 100000}, admin())),
+    {202, #{<<"operation_id">> := Rp, <<"message">> := RM}} = post("/v1/credit/repay", #{participant_id => P, amount => 400000}, owner(MFirm)),
+    {200, #{<<"state">> := <<"final">>}} = Sign(Rp, RM, WFirm, owner(MFirm)),
+    ok = until_balance(P, C0),
+    {200, #{<<"drawn">> := <<"0">>, <<"room">> := <<"1000000">>}} = LineOf(owner(MFirm)),
     %% An essential line only for a household: the company is refused by the chain.
     ?assertMatch({422, #{<<"code">> := <<"NOT_A_HOUSEHOLD">>}},
                  post("/v1/credit/lines", #{participant_id => C, kind => <<"essential">>, limit => 1000000}, admin())),

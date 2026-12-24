@@ -41,7 +41,10 @@ bill(#{account := A} = P, Chain) ->
     #{rest := Rest, this_cycle := ThisCycle} = cover(P, Cycle, Now, Start, Debt),
     %% The chain keeps one debt and the cycle of its oldest unpaid part. Split it for the person: what this cycle's
     %% metered hours added, and what is left from earlier cycles (settlements pay the oldest first).
-    Overdue = max(0, Debt - ThisCycle),
+    Overdue = case maps:get(<<"overdue">>, Chain, null) of
+                  O when is_binary(O) -> min(Debt, binary_to_integer(O));     % the contract's own figure (EnergyMint overdue_of)
+                  _ -> max(0, Debt - ThisCycle)                               % an older contract: worked out here
+              end,
     {ok, [{Settled}]} = al_db:query("SELECT COALESCE(-sum(j.delta), 0)::text FROM journal j JOIN operations o USING (operation_id) "
                                     "WHERE j.ledger_account = 'energy.debt:' || $1 AND o.kind = 'settle' AND o.state = 'final' "
                                     "AND j.delta < 0 AND o.updated_at >= to_timestamp($2)", [A, Start * 3600]),

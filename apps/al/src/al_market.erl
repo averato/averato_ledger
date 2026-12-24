@@ -38,6 +38,9 @@ act(Action, B, Caller) ->
 step(<<"open">>, B, Ref, P, Caller) ->
     case {account(maps:get(<<"seller_account">>, B, null)), relay(maps:get(<<"relay_account">>, B, null)),
           amount(maps:get(<<"price">>, B, null), 1), amount(maps:get(<<"fee">>, B, <<"0">>), 0), amount(maps:get(<<"lock_ms">>, B, null), 1)} of
+        {_, _, _, {ok, Fee}, _} when Fee > 0 ->
+            %% Payment Rings OD-5 (12 Dec 2026): a relay is compensated in kind, with introductions, never in money
+            {error, 400, <<"relay_paid_in_money">>, <<"a relay is paid in introductions, not in money: fee must be 0 (OD-5)">>};
         {{ok, S}, {ok, R}, {ok, Price}, {ok, Fee}, {ok, Lock}} ->
             al_operation:start(market_open, P, undefined, Price, Ref, Caller,
                 fun(_) -> ring(B, #{action => market_open, from => acct(P), ref => Ref, seller => S, relay => R,

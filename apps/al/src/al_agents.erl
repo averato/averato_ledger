@@ -238,8 +238,15 @@ room(#{account := A} = P, C) ->
     Cover = case maps:get(energy_role, P, null) of <<"consumer">> -> al_rings:essential_cover(P); _ -> 0 end,
     Above = max(0, Balance - Cover),
     Room = max(0, int(maps:get(<<"ceiling">>, C, <<"0">>)) - int(maps:get(<<"bridged">>, C, <<"0">>))),
-    H = lists:min([Room, Above, Balance]),
-    Why = if H =:= Room, Room < Above -> <<"ceiling">>;
+    %% C8: while it is restricted (electricity debt from an earlier cycle) the chain refuses every top-up: say so here
+    Restricted = maps:get(energy_role, P, null) =:= <<"consumer">> andalso
+        case al_gateway:get("/v1/energy/consumers/" ++ binary_to_list(A)) of
+            {ok, #{<<"restricted">> := true}} -> true;
+            _ -> false
+        end,
+    H = case Restricted of true -> 0; false -> lists:min([Room, Above, Balance]) end,
+    Why = if Restricted -> <<"restricted">>;
+             H =:= Room, Room < Above -> <<"ceiling">>;
              H =:= Above, Above < Balance -> <<"essential_first">>;
              H =:= Balance -> <<"balance">>;
              true -> <<"ceiling">>

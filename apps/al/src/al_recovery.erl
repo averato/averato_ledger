@@ -154,7 +154,10 @@ sweep() ->
     {ok, _} = al_db:query("UPDATE recovery_requests SET state = 'expired', updated_at = now() WHERE state = 'open' "
                           "AND created_at < now() - make_interval(days => $1)", [?EXPIRE_DAYS]),
     {ok, Rows} = al_db:query("SELECT request_id::text, person_id::text, account, new_eth, ready_at <= now() FROM recovery_requests WHERE state = 'started'", []),
-    [catch follow(Id, Person, A, NewEth, Due) || {Id, Person, A, NewEth, Due} <- Rows],
+    [case catch follow(Id, Person, A, NewEth, Due) of
+         {'EXIT', Why} -> logger:warning("recovery ~s: following it failed: ~0p", [Id, Why]);
+         _ -> ok
+     end || {Id, Person, A, NewEth, Due} <- Rows],
     ok.
 
 follow(Id, Person, A, NewEth, Due) ->
@@ -165,7 +168,8 @@ follow(Id, Person, A, NewEth, Due) ->
         {_, _} when Due ->
             case al_gateway:post("/v1/recovery/finish", #{account => A}) of
                 {ok, _} -> finished(Id, Person, NewEth);
-                _ -> ok
+                %% not finished this time (e.g. TOO_EARLY: the chain's clock is behind); said, and tried again next sweep
+                Refused -> logger:notice("recovery ~s: the chain did not finish it yet: ~0p", [Id, Refused])
             end;
         _ -> ok
     end.
